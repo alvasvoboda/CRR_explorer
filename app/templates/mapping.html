@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mapping data · CAISO CRR Explorer</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+<header><div><h1>CAISO CRR Explorer</h1><p>Persistent node-reference and match review</p></div><nav><a href="/">Ingestion</a><a href="/data">Downloaded data</a><a href="/mapping" aria-current="page">Mapping data</a><a href="/map">Map</a></nav></header>
+<main>
+  {% if request.query_params.get('notice') %}<p class="notice">{{ request.query_params.get('notice') }}</p>{% endif %}
+  {% if request.query_params.get('error') %}<p class="error">{{ request.query_params.get('error') }}</p>{% endif %}
+
+  <section class="hero-section">
+    <div><p class="eyebrow">Gate 3 data</p><h2>Node mapping workspace</h2><p class="hint">Inspect persistent references and matching evidence. These actions do not change the existing visible map.</p></div>
+    <div class="action-row">
+      <form method="post" action="/mapping/import-local"><button class="secondary">Import repo-local CSV</button></form>
+      <form method="post" action="/mapping/refresh"><button>Refresh public node map</button></form>
+      <form method="post" action="/mapping/run"><button>Run node matching</button></form>
+    </div>
+  </section>
+
+  {% set active = snapshots|selectattr("is_active", "equalto", 1)|first %}
+  {% set latest_run = match_runs|first %}
+  <div class="stats">
+    <article><strong>{{ active.node_count if active else 0 }}</strong><span>Active reference nodes</span></article>
+    <article><strong>{{ latest_run.matched_count if latest_run else 0 }}</strong><span>Matched identifiers</span></article>
+    <article><strong>{{ latest_run.ambiguous_count if latest_run else 0 }}</strong><span>Ambiguous identifiers</span></article>
+    <article><strong>{{ latest_run.unmatched_count if latest_run else 0 }}</strong><span>Unmatched identifiers</span></article>
+  </div>
+
+  <section>
+    <div class="section-heading"><div><h2>Reference snapshots</h2><p>Immutable refresh/import history and provenance</p></div></div>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Source</th><th>Fetched</th><th>Status</th><th>Nodes</th><th>Changes</th><th>Conflicts</th><th>Provenance</th></tr></thead>
+      <tbody>{% for s in snapshots %}<tr>
+        <td>#{{ s.id }} {% if s.is_active %}<span class="mapping mapped">Active</span>{% endif %}</td>
+        <td><strong>{{ s.source_type }}</strong><small>{{ s.source_url }}</small></td>
+        <td>{{ s.fetched_at }}</td><td><span class="status {{ s.status }}">{{ s.status }}</span>{% if s.error %}<small>{{ s.error }}</small>{% endif %}</td>
+        <td>{{ "{:,}".format(s.node_count) }}</td>
+        <td><span class="change added">+{{ s.added_count }}</span> <span class="change changed">~{{ s.changed_count }}</span> <span class="change retired">−{{ s.retired_count }}</span></td>
+        <td>{{ s.conflict_count }}</td><td><small class="mono">{{ s.checksum[:12] if s.checksum else "—" }}</small><small>{{ s.raw_path or "No raw path" }}</small></td>
+      </tr>{% else %}<tr><td colspan="8" class="empty-state">No node-reference snapshot yet. Import the repo-local CSV or deliberately refresh the public node map.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="section-heading"><div><h2>Active-snapshot changes</h2><p>Latest 100 added, changed, or retired identifiers</p></div></div>
+    <div class="change-list">{% for c in changes %}<div><span class="change {{ c.change_type }}">{{ c.change_type }}</span><code>{{ c.node_id }}</code></div>{% else %}<p class="hint">No recorded changes for the active snapshot.</p>{% endfor %}</div>
+  </section>
+
+  <section>
+    <div class="section-heading"><div><h2>Match results</h2><p>Every distinct downloaded CRR identifier receives an auditable category.</p></div>{% if selected_run %}<a class="button secondary" href="/mapping/export.csv?run_id={{ selected_run }}&status={{ status }}&method={{ method }}&q={{ q }}">Export filtered results</a>{% endif %}</div>
+    <form method="get" action="/mapping" class="filter-panel mapping-filters">
+      <label>Match run<select name="run_id"><option value="">Latest run</option>{% for run in match_runs %}<option value="{{ run.id }}" {% if selected_run == run.id %}selected{% endif %}>#{{ run.id }} · snapshot {{ run.snapshot_id }} · {{ run.identifier_count }} identifiers</option>{% endfor %}</select></label>
+      <label>Status<select name="status"><option value="">All statuses</option>{% for value in ["matched","ambiguous","unmatched"] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select></label>
+      <label>Method<select name="method"><option value="">All methods</option>{% for value in methods %}<option value="{{ value }}" {% if method == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+      <label>Identifier contains<input name="q" value="{{ q }}" placeholder="Source, sink, or matched node"></label>
+      <div class="filter-actions"><button>Apply</button><a class="button secondary" href="/mapping">Clear</a></div>
+    </form>
+    <div class="table-wrap data-table"><table><thead><tr><th>Original identifier</th><th>Status</th><th>Resolved node</th><th>Method / confidence</th><th>Coordinate context</th><th>Evidence</th></tr></thead>
+      <tbody>{% for r in results %}<tr>
+        <td><strong class="mono">{{ r.original_id }}</strong><small>{{ r.normalized_id }}</small></td>
+        <td><span class="mapping {{ 'mapped' if r.status == 'matched' else ('ambiguous-status' if r.status == 'ambiguous' else 'unmapped-status') }}">{{ r.status|title }}</span></td>
+        <td><strong class="mono">{{ r.matched_node_id or "—" }}</strong></td>
+        <td>{{ r.method }}<small>{{ "{:.0%}".format(r.confidence) if r.confidence is not none else "No confidence assigned" }}</small></td>
+        <td>{% if r.latitude is not none %}<span class="mono">{{ "{:.5f}".format(r.latitude) }}, {{ "{:.5f}".format(r.longitude) }}</span><small>{{ r.node_type or "Unknown type" }} · {{ r.region or "Unknown region" }}</small>{% else %}<span class="muted">No unique coordinate</span>{% endif %}</td>
+        <td><details><summary>{{ r.candidates|length }} candidate(s)</summary><pre>{{ {"candidates": r.candidates, "evidence": r.evidence}|tojson(indent=2) }}</pre></details></td>
+      </tr>{% else %}<tr><td colspan="6" class="empty-state">No matching results to display. Create a reference snapshot, then run node matching.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if pages > 1 %}<nav class="pagination"><span>Page {{ page }} of {{ pages }} · {{ "{:,}".format(total) }} results</span>{% if page > 1 %}<a class="button secondary" href="/mapping?run_id={{ selected_run }}&status={{ status }}&method={{ method }}&q={{ q }}&page={{ page - 1 }}">← Previous</a>{% endif %}{% if page < pages %}<a class="button secondary" href="/mapping?run_id={{ selected_run }}&status={{ status }}&method={{ method }}&q={{ q }}&page={{ page + 1 }}">Next →</a>{% endif %}</nav>{% endif %}
+  </section>
+
+  <section><h2>Interpretation</h2><ul><li>Exact and unique normalized matches resolve only to the active persistent snapshot.</li><li>Alias matches retain the reference edge as evidence.</li><li>Ambiguous candidates are never collapsed to a coordinate.</li><li>This workspace is separate from the current map until the next reviewed step.</li></ul></section>
+</main>
+</body>
+</html>

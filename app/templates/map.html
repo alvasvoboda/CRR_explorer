@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Persistent map · CAISO CRR Explorer</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+<header><div><h1>CAISO CRR Explorer</h1><p>Match-aware geographic exploration</p></div><nav><a href="/">Ingestion</a><a href="/data">Downloaded data</a><a href="/mapping">Mapping data</a><a href="/map" aria-current="page">Map</a></nav></header>
+<main>
+  <section>
+    <div class="section-heading"><div><p class="eyebrow">Persistent reference layer</p><h2>Mapped CRR records</h2><p>Coordinates come only from the snapshot attached to the selected match run.</p></div><div class="action-row"><a class="button secondary" href="/map/export.csv?{{ request.query_params }}">Export visible review</a><a class="button secondary" href="/mapping">Review matching evidence</a></div></div>
+    <form method="get" action="/map" class="filter-panel map-filters">
+      <label>Match run<select name="run_id">{% for run in match_runs %}<option value="{{ run.id }}" {% if selected_run == run.id %}selected{% endif %}>#{{ run.id }} · snapshot {{ run.snapshot_id }} · {{ run.matched_count }} matched</option>{% endfor %}</select></label>
+      <label>Report<select name="report_type"><option value="">All reports</option>{% for key, report in reports.items() %}<option value="{{ key }}" {% if selected_report == key %}selected{% endif %}>{{ report.label }}</option>{% endfor %}</select></label>
+      <label>Metric<select name="metric"><option value="">All projected metrics</option>{% for value in metrics %}<option value="{{ value }}" {% if metric == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+      <label>Node contains<input name="node" value="{{ node }}"></label>
+      <label>From<input type="date" name="start" value="{{ start }}"></label>
+      <label>To<input type="date" name="end" value="{{ end }}"></label>
+      <div class="filter-actions"><button>Apply</button><a class="button secondary" href="/map">Clear</a></div>
+    </form>
+  </section>
+
+  <div class="map-layout">
+    <section class="map-card">
+      <div id="persistent-map"></div>
+      <div class="map-legend"><span><i class="positive"></i>Non-negative metric</span><span><i class="negative"></i>Negative metric</span><span><i class="neutral"></i>No numeric metric</span></div>
+    </section>
+    <aside>
+      <section>
+        <h2>Visible records</h2>
+        <div class="mini-stats"><div><strong id="mapped-records">—</strong><span>Mapped</span></div><div><strong id="ambiguous-records">—</strong><span>Ambiguous</span></div><div><strong id="unmatched-records">—</strong><span>Unmatched</span></div></div>
+        <p class="hint" id="scanned-records">Loading filtered records…</p>
+      </section>
+      <section>
+        <h2>Needs review</h2>
+        <div class="review-tabs"><button type="button" class="secondary active" data-review="all">All</button><button type="button" class="secondary" data-review="ambiguous">Ambiguous</button><button type="button" class="secondary" data-review="unmatched">Unmatched</button></div>
+        <div id="review-list" class="review-list">Loading…</div>
+      </section>
+    </aside>
+  </div>
+
+  <section>
+    <h2>Map interpretation</h2>
+    <ul><li>Point size and line weight scale with absolute metric magnitude.</li><li>Tooltips show the original CRR identifier, resolved Price Map node, method, confidence, and value.</li><li>A source-to-sink line appears only when both ends are confidently matched.</li><li>Ambiguous and unmatched records remain in the review panel; coordinates are never guessed.</li></ul>
+  </section>
+</main>
+<script>window.mapQuery = {{ request.query_params|string|tojson }};</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', path='/mapping_map.js') }}"></script>
+</body></html>

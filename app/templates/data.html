@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Downloaded data · CAISO CRR Explorer</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+<header><div><h1>CAISO CRR Explorer</h1><p>Downloaded data browser</p></div><nav><a href="/">Ingestion</a><a href="/data" aria-current="page">Downloaded data</a><a href="/mapping">Mapping data</a><a href="/map">Map</a></nav></header>
+<main>
+  <section class="hero-section">
+    <div><p class="eyebrow">Local dataset</p><h2>Downloaded records</h2><p class="hint">Inspect normalized fields and the complete preserved source row.</p></div>
+    <a class="button" href="/export.csv?{{ request.query_params }}">Export current filters</a>
+  </section>
+
+  <div class="stats">
+    <article><strong>{{ "{:,}".format(stats.records) }}</strong><span>Total records</span></article>
+    <article><strong>{{ stats.reports }}</strong><span>Report types</span></article>
+    <article><strong>{{ stats.runs }}</strong><span>Ingestion runs</span></article>
+    <article><strong>{{ "{:,}".format(stats.nodes) }}</strong><span>Distinct identifiers</span></article>
+  </div>
+
+  <section>
+    <form method="get" action="/data" class="filter-panel">
+      <label>Report type<select name="report_type"><option value="">All reports</option>{% for key, report in reports.items() %}<option value="{{ key }}" {% if selected_report == key %}selected{% endif %}>{{ report.label }}</option>{% endfor %}</select></label>
+      <label>Ingestion run<select name="run_id"><option value="">All runs</option>{% for run in runs %}<option value="{{ run.id }}" {% if run_id == run.id|string %}selected{% endif %}>#{{ run.id }} · {{ run.report_type }} · {{ run.row_count }} rows</option>{% endfor %}</select></label>
+      <label>Node / path contains<input name="node" value="{{ node }}" placeholder="e.g. SLAP_PGCC"></label>
+      <label>Mapping<select name="mapping"><option value="">All records</option><option value="mapped" {% if mapping == 'mapped' %}selected{% endif %}>Mapped</option><option value="unmapped" {% if mapping == 'unmapped' %}selected{% endif %}>Unmapped</option></select></label>
+      <label>From<input type="date" name="start" value="{{ start }}"></label>
+      <label>To<input type="date" name="end" value="{{ end }}"></label>
+      <div class="filter-actions"><button>Apply filters</button><a href="/data" class="button secondary">Clear</a></div>
+    </form>
+  </section>
+
+  <section>
+    <div class="section-heading"><div><h2>Records</h2><p>{{ "{:,}".format(total) }} matching · newest first · 100 per page</p></div><span>Page {{ page }} of {{ pages }}</span></div>
+    <div class="table-wrap data-table"><table>
+      <thead><tr><th>ID</th><th>Report / run</th><th>Interval</th><th>Location or path</th><th>Metric</th><th>Map status</th><th>Source row</th></tr></thead>
+      <tbody>
+      {% for r in records %}
+        <tr>
+          <td class="mono">{{ r.id }}</td>
+          <td><strong>{{ r.report_type }}</strong><small>Run #{{ r.run_id }} · {{ r.source_file }}</small></td>
+          <td>{{ r.interval_start or "—" }}<small>{{ r.interval_end or "" }}</small></td>
+          <td>{% if r.source_node or r.sink_node %}<strong class="mono">{{ r.source_node or "?" }} → {{ r.sink_node or "?" }}</strong>{% else %}<strong class="mono">{{ r.node_id or "No recognized node" }}</strong>{% endif %}</td>
+          <td>{% if r.metric_value is not none %}<strong>{{ "{:,.3f}".format(r.metric_value) }}</strong><small>{{ r.metric_name }}</small>{% else %}<span class="muted">No projected metric</span>{% endif %}</td>
+          <td><span class="mapping {{ 'mapped' if r.is_mapped else 'unmapped-status' }}">{{ "Mapped" if r.is_mapped else "Unmapped" }}</span></td>
+          <td><details><summary>View {{ r.raw|length }} fields</summary><dl class="raw-fields">{% for key, value in r.raw.items() %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></details></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty-state"><strong>No downloaded records match these filters.</strong><br>Clear filters or return to ingestion to download data.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if pages > 1 %}<nav class="pagination" aria-label="Data pages">
+      {% set query = "report_type=" ~ selected_report ~ "&node=" ~ node ~ "&start=" ~ start ~ "&end=" ~ end ~ "&run_id=" ~ run_id ~ "&mapping=" ~ mapping %}
+      {% if page > 1 %}<a class="button secondary" href="/data?{{ query }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+      <span>{{ ((page - 1) * page_size) + 1 }}–{{ [page * page_size, total]|min }} of {{ "{:,}".format(total) }}</span>
+      {% if page < pages %}<a class="button secondary" href="/data?{{ query }}&page={{ page + 1 }}">Next →</a>{% endif %}
+    </nav>{% endif %}
+  </section>
+</main>
+</body>
+</html>

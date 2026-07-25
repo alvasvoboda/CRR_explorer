@@ -1,0 +1,4 @@
+node_id,name,latitude,longitude,source,notes
+EXAMPLE_SOURCE,Example source node,34.0522,-118.2437,placeholder,Replace with verified repo-local coordinates
+EXAMPLE_SINK,Example sink node,37.7749,-122.4194,placeholder,Replace with verified repo-local coordinates
+
